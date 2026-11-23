@@ -1,0 +1,11 @@
+# Ignore temp analysis folders
+State_of_the_Krill/
+
+# Ignore environment/secret files
+.venv-win/
+
+# Ignore specific file extensions
+*.log
+
+# Ignore OS-generated files
+.DS_Store
