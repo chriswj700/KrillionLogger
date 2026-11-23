@@ -3,9 +3,14 @@ State_of_the_Krill/
 
 # Ignore environment/secret files
 .venv-win/
+__pycache__/
 
 # Ignore specific file extensions
-*.log
+*.log 
+#Error log files
+*.xlsx
+#Excel files that store data
+
 
 # Ignore OS-generated files
 .DS_Store
