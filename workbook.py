@@ -18,8 +18,17 @@ INVALID_SHEET_CHARS = re.compile(r"[\[\]:*?/\\]")
 INVALID_TEXT = re.compile(r"[\x00-\x1f\x7f\ud800-\udfff\ufffe\uffff]")
 
 
+class InvalidWorkbook(Exception):
+    pass
+
+
 class DuplicateResult(ValueError):
     pass
+
+
+def check_duplicate(results, player, puzzle):
+    if any(row.player == player and row.puzzle == puzzle for row in results):
+        raise DuplicateResult(f"{player} already has a result for puzzle #{puzzle}.")
 
 
 class History:
@@ -32,19 +41,29 @@ class History:
             return [], []
         workbook = load_workbook(self.path, read_only=True, data_only=True)
         try:
+            results_sheet = workbook["All Results"]
+            headers = next(results_sheet.iter_rows(max_row=1, max_col=5, values_only=True), ())
+            if headers != RESULT_HEADERS:
+                raise InvalidWorkbook("The All Results sheet does not have the Krillion Tracker headers.")
             players = [
                 name for (name,) in workbook["Players"].iter_rows(
                     min_row=2, max_col=1, values_only=True
                 ) if name is not None
             ]
             results = [
-                Result(*row) for row in workbook["All Results"].iter_rows(
+                Result(*row) for row in results_sheet.iter_rows(
                     min_row=2, max_col=5, values_only=True
                 ) if any(value is not None for value in row)
             ]
             return players, results
         finally:
             workbook.close()
+
+    def create(self):
+        with self.lock:
+            if self.path.exists():
+                raise FileExistsError("That workbook already exists. Choose a new filename.")
+            self.write([], [])
 
     def add_player(self, text):
         player = text.strip()
@@ -58,24 +77,13 @@ class History:
             self.write(players, results)
         return players, results
 
-    def save_result(self, result, replace=False):
+    def save_result(self, result):
         with self.lock:
             players, results = self.read()
             if result.player not in players:
                 raise ValueError("Choose a player from the list.")
-            for index, previous in enumerate(results):
-                if (previous.player, previous.puzzle) == (result.player, result.puzzle):
-                    if previous.score == result.score and previous.answers == result.answers:
-                        return players, results
-                    if not replace:
-                        raise DuplicateResult(
-                            f"{result.player} already has a result for puzzle #{result.puzzle} "
-                            f"(score {previous.score}). Replace it with this submission?"
-                        )
-                    results[index] = result
-                    break
-            else:
-                results.append(result)
+            check_duplicate(results, result.player, result.puzzle)
+            results.append(result)
             self.write(players, results)
         return players, results
 

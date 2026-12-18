@@ -1,30 +1,43 @@
-"""Draw the three views from the saved Krillion results."""
+"""Draw charts for the selected Krillion results."""
 
 from collections import Counter, defaultdict
 
+from matplotlib import rc_context
 from matplotlib.ticker import MaxNLocator
-from matplotlib.lines import Line2D
-from matplotlib import rcParams
 import numpy as np
+from matplotlib.lines import Line2D
 
-from result import answer_label, answer_symbols, answer_type
-
-
-VIEWS = ("Answer frequencies", "Average scores", "Score timeline")
-
-pastel_colors = [ #Color palette matched to the pastel colors used in the Krillion emojis.
-    "#B8BCC6",  # ⬛ Soft slate gray
-    "#CDEEFF",  # 🫧 Icy blue
-    "#F5ACC2",  # 🤡 Rosy pink
-    "#563CB3",  # 🐟 Seafoam green
-    "#F4AE91",  # 🏮 Warm coral
-    "#3C3447",  # 🦑 Soft lavender
-    "#F7DF91",  # 🌟 Pastel gold
-]
+from scipy.stats import t
 
 
-rcParams.update({
-    "font.family": "Arial",
+from result import answer_label, answer_symbols
+
+
+FREQUENCIES = "Answer frequencies"
+FREQUENCY_PIE = "Answer frequencies (pie)"
+AVERAGES = "Average scores"
+TIMELINE = "Score timeline"
+VIEWS = (FREQUENCIES, FREQUENCY_PIE, AVERAGES, TIMELINE)
+
+# Bottom to top on the horizontal bar chart.
+TIER_COLORS = {
+    "Miss": "#B8BCC6",
+    "Plankton": "#CDEEFF",
+    "Too Clever": "#F5ACC2",
+    "Schooler": "#A8DEC8",
+    "Rare": "#C9B4E8",
+    "Deep Cut": "#F4AE91",
+    "One in a Krillion": "#F7DF91",
+}
+
+PLAYER_PALETTE = (
+    "#0072B2", "#D55E00", "#009E73", "#CC79A7",
+    "#E69F00", "#56B4E9", "#8C5C42", "#000000",
+)
+
+STYLE = {
+    "font.family": "sans-serif",
+    "font.sans-serif": ["Arial", "Liberation Sans", "DejaVu Sans"],
     "axes.spines.top": True,
     "axes.spines.right": True,
     "axes.spines.bottom": True,
@@ -33,89 +46,118 @@ rcParams.update({
     "ytick.direction": "in",
     "xtick.top": True,
     "ytick.right": True,
-})
+    "xtick.bottom": True,
+    "ytick.left": True,
+}
 
 
-
-def draw(figure, results, view, player=None):
-    figure.clear()
-    axes = figure.add_subplot()
+def draw(figure, results, view, player=None, *, player_colors=None, average_error="Standard deviation"):
     grouped = defaultdict(list)
     for row in results:
-        if player is None or row.player == player:
+        if row.answers and (player is None or row.player == player):
             grouped[row.player].append(row)
 
-    if not grouped:
-        axes.set_axis_off()
-        axes.text(
-            0.5, 0.5, "No saved results for this selection.",
-            transform=axes.transAxes, ha="center", va="center",
+    if player_colors is None:
+        player_colors = {
+            name: PLAYER_PALETTE[index % len(PLAYER_PALETTE)]
+            for index, name in enumerate(sorted(grouped, key=str.casefold))
+        }
+
+    with rc_context(STYLE):
+        figure.clear()
+        axes = figure.add_subplot()
+        axes.set_title(view)
+        axes.set_axisbelow(True)
+
+        if not grouped:
+            axes.set_axis_off()
+            axes.text(0.5, 0.5, "No plottable results for this selection.",
+                      transform=axes.transAxes, ha="center", va="center")
+        elif view in (FREQUENCIES, FREQUENCY_PIE):
+            draw_frequencies(axes, grouped, view)
+        elif view == AVERAGES:
+            names = sorted(grouped, key=str.casefold)
+            averages = []
+            labels = []
+            errors = []
+            show_ci = average_error == "95% confidence interval"
+
+            for name in names:
+                scores = [row.score for row in grouped[name]]
+                n = len(scores)
+                averages.append(float(np.mean(scores)))
+                labels.append(f"{name} (n={n})")
+
+                if show_ci:
+                    if n < 2:
+                        errors.append(np.nan)
+                    else:
+                        standard_error = np.std(scores, ddof=1) / np.sqrt(n)
+                        errors.append(t.ppf(0.975, df=n - 1) * standard_error)
+                else:
+                    errors.append(float(np.std(scores)))
+
+            axes.bar(
+                labels, averages,
+                color=winner_and_loser_define(averages),
+                yerr=errors if np.isfinite(errors).any() else None,
+                capsize=5, edgecolor="black",
+            )
+            axes.annotate(
+                "Error bars show standard deviation",
+                xy=(0.5, 0), xycoords="axes fraction",
+                xytext=(0, -30), textcoords="offset points",
+                ha="center", va="top", fontsize="small", color="gray",
+            )
+            axes.invert_yaxis()
+            axes.set_xlabel("Mean score")
+            axes.grid(axis="x", alpha=0.25)
+            axes.legend(
+                handles=[
+                    Line2D([0], [0], color="#F7DF91", lw=4, label="Big Krill"),
+                    Line2D([0], [0], color="#221F20", lw=4, label="Lil Krill"),
+                ],
+                loc="lower right", frameon=False,
+            )
+        elif view == TIMELINE:
+            for name in sorted(grouped, key=str.casefold):
+                rows = sorted(grouped[name], key=lambda row: row.puzzle)
+                axes.plot(
+                    [row.puzzle for row in rows], [row.score for row in rows],
+                    marker="o", markersize=4, label=name, color=player_colors[name],
+                )
+            axes.set_xlabel("Puzzle number")
+            axes.set_ylabel("Score")
+            axes.xaxis.set_major_locator(MaxNLocator(integer=True))
+            axes.ticklabel_format(axis="x", style="plain", useOffset=False)
+            if len(grouped) > 1:
+                axes.legend()
+
+
+def draw_frequencies(axes, grouped, view):
+    counts = Counter()
+    for rows in grouped.values():
+        for row in rows:
+            for symbol in answer_symbols(row.answers):
+                counts[answer_label(symbol)] += 1
+
+    labels = sorted(counts.keys() - TIER_COLORS.keys())
+    labels.extend(label for label in TIER_COLORS if label in counts)
+    totals = [counts[label] for label in labels]
+    colors = [TIER_COLORS.get(label, "#D9D9D9") for label in labels]
+
+    if view == FREQUENCY_PIE:
+        wedges, _, _ = axes.pie(
+            totals, colors=colors, startangle=90, autopct="%1.0f%%",
+            wedgeprops={"edgecolor": "black", "linewidth": 0.8},
         )
-        return
-
-    axes.set_title(view)
-    axes.set_axisbelow(True)
-    axes.spines[["top", "right"]].set_visible(True)
-
-    if view == "Answer frequencies":
-        counts = Counter()
-        for rows in grouped.values():
-            for row in rows:
-                for symbol in answer_symbols(row.answers):
-                    counts[answer_type(symbol)] += 1
-
-        tier_order = (
-            "Miss", "Plankton", "Too Clever", "Schooler",
-            "Rare", "Deep Cut", "One in a Krillion",
-        )
-        tier_color = dict(zip(tier_order, pastel_colors))
-        tier_rank = {label: rank for rank, label in enumerate(tier_order)}
-
-        symbols = sorted(
-            counts,
-            key=lambda symbol: tier_rank.get(answer_label(symbol), -1),
-        )
-        labels = [answer_label(symbol) for symbol in symbols]
-        totals = [counts[symbol] for symbol in symbols]
-        colors = [tier_color.get(label, "#B8BCC6") for label in labels]
-
+        legend_labels = [f"{label} ({counts[label]})" for label in labels]
+        axes.legend(wedges, legend_labels, loc="upper center",
+                    bbox_to_anchor=(0.5, -0.03), ncol=2, frameon=False)
+    else:
         axes.barh(labels, totals, color=colors, edgecolor="black")
         axes.set_xlabel("Occurrences")
         axes.xaxis.set_major_locator(MaxNLocator(integer=True))
-        axes.grid(axis="x", alpha=0.25)
-    elif view == "Average scores":
-        names = sorted(grouped, key=str.casefold)
-        averages = [float(np.mean([row.score for row in grouped[name]])) for name in names]
-        std_devs = [float(np.std([row.score for row in grouped[name]])) for name in names]
-        labels = [f"{name} (n={len(grouped[name])})" for name in names]
-        axes.bar(labels, averages, color=winner_and_loser_define(averages), yerr=std_devs, capsize=5, edgecolor="black")
-        axes.annotate(
-            "Error bars show standard deviation",
-            xy=(0.5, 0), xycoords="axes fraction", xytext=(0, -30), textcoords="offset points",
-            ha="center", va="top", fontsize="small", color="gray",
-        )
-        axes.invert_yaxis()
-        axes.set_xlabel("Mean score")
-        axes.grid(axis="x", alpha=0.25)
-        legend_elements = [
-            Line2D([0], [0], color="#F7DF91", lw=4, label="Big Krill"),
-            Line2D([0], [0], color="#221F20", lw=4, label="Lil Krill"),
-        ]
-        legend = axes.legend(handles=legend_elements, loc="lower right", frameon=False)
-    else:
-        for name in sorted(grouped, key=str.casefold):
-            rows = sorted(grouped[name], key=lambda row: row.puzzle)
-            axes.plot(
-                [row.puzzle for row in rows], [row.score for row in rows],
-                marker="o", markersize=4, label=name,
-            )
-        axes.set_xlabel("Puzzle number")
-        axes.set_ylabel("Score")
-        axes.xaxis.set_major_locator(MaxNLocator(integer=True))
-        axes.ticklabel_format(axis="x", style="plain", useOffset=False)
-        axes.grid(alpha=0.25)
-        if len(grouped) > 1:
-            axes.legend()
 
 
 def winner_and_loser_define(results):

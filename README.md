@@ -1,57 +1,39 @@
 # Krillion Tracker
 
-A local desktop app for logging Krillion results from a group chat and comparing scores.
+## First-time setup on Windows
 
-## Setup on Windows
-
-Extract the ZIP to a folder where you can write files. Open PowerShell in the
-extracted `Krillion_Tracker` folder and run:
+Install 64-bit Python 3.13 for Windows from python.org. Extract the ZIP and open
+PowerShell in the folder containing `app.py`.
 
 ```powershell
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe app.py
+py -3.13 -m venv .venv-win
+.\.venv-win\Scripts\python.exe -m pip install --upgrade pip
+.\.venv-win\Scripts\python.exe -m pip install --only-binary=:all: -r requirements.txt
 ```
 
-Use Python 3.9 or newer with Tkinter installed. For later launches, run the
-last command again. On macOS or Linux, use `python3 -m venv .venv` and replace
-`.\.venv\Scripts\python.exe` with `./.venv/bin/python` in the last two commands.
-Some Linux distributions package Tkinter separately as `python3-tk`.
+Double-click **Launch Krillion.bat** to start. From Git Bash, run `bash launch.sh`.
+You can also run `.\.venv-win\Scripts\python.exe app.py` from PowerShell.
 
-## Log a result
+## Workbooks and results
 
-1. Use **Add player** once per friend. Select the player from the dropdown
-   for each submission.
-2. Enter the puzzle number, total score, and row of answer symbols. To fill
-   all three fields at once, copy a result like the one below and click
-   **Paste result**.
-3. Click **Submit**. **Cancel** clears the entry. Each player has one result
-   per puzzle. Submitting changed data for the same player and puzzle asks
-   for confirmation before replacing the old result.
+At startup, choose **Yes** to open an existing Krillion workbook or **No** to
+create a new one. Use one workbook per group. The title bar shows which workbook
+is open. Close the workbook in Excel before saving new results from the app.
 
-```text
-Krillion #128 🦐
-275
+Add players on **Submit result**. Enter a puzzle number and score, or use **Paste
+result** with the two or three lines from a Krillion share. The answer row is
+optional. Each player can submit once per puzzle. The workbook contains
+**All Results**, **Players**, **Answers**, and one results sheet per player.
 
-🫧🐟🦑🏮🦑⬛🐟
-```
+## Analysis and superlatives
 
-## Workbook and charts
+Choose the answer-frequency bars or pie, average scores, or the score timeline.
+Use the **Players** menu to select one or several players, or select **All
+players**. Enter either or both puzzle bounds and click **Apply**. Both bounds
+are inclusive. **Clear** resets the range. Charts use results with answer symbols.
 
-The first player or result you save updates `krillion_history.xlsx` beside
-`app.py`. Keep this file to retain your history. The app rebuilds the workbook
-when it saves, so use a copy for your own Excel edits or formulas. If Excel
-locks the workbook, close the workbook and retry the submission.
-
-| Worksheet | Contents |
-| --- | --- |
-| All Results | Each player's puzzle number, score, answer sequence, and save time in UTC |
-| Players | Roster and the corresponding history tab for each player |
-| Answers | One row per symbol, with its position in the answer sequence |
-| Player tabs | One worksheet per player's history, ordered by puzzle number |
-
-In **Analysis**, select a chart and either the whole group or one player.
-**Answer frequencies** counts individual symbols. **Average scores** shows the
-arithmetic mean and number of entries per player. **Score timeline** plots
-scores against puzzle numbers, so backfilled results appear in sequence.
-The chart toolbar's save button exports the current figure.
+**Superlatives** use the entire workbook. Biggest and Littlest Krill show
+the highest and lowest scores with puzzle numbers. Cleanest of Sweeps counts
+dives with seven correct answers. Most Dives counts logged puzzles. Deep Cut
+Collector and Booboo the Fool count Deep Cut and Too Clever answers,
+respectively. The tab lists all tied winners.

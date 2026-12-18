@@ -14,6 +14,7 @@ GRAPHEME = regex.compile(r"\X")
 EMOJI = regex.compile(r"\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20e3")
 PRESENTATION_SELECTORS = str.maketrans("", "", "\ufe0e\ufe0f")
 
+
 RESULT_BY_UNICODE_NAME = {
     "BLACK LARGE SQUARE": "Miss",
     "BUBBLES": "Plankton",
@@ -23,6 +24,7 @@ RESULT_BY_UNICODE_NAME = {
     "IZAKAYA LANTERN": "Deep Cut",
     "GLOWING STAR": "One in a Krillion",
 }
+
 
 @dataclass(frozen=True)
 class Result:
@@ -41,8 +43,8 @@ def parse_fields(puzzle_text, score_text, answer_text):
     if not SCORE.fullmatch(score) or len(score.replace(",", "")) > 15:
         raise ValueError("Enter a nonnegative whole-number score, such as 275.")
     answers = "".join(answer_text.split())
-    if not answers or len(answers) > 32767:
-        raise ValueError("Enter an answer row of 1 to 32,767 characters.")
+    if len(answers) > 32767:
+        raise ValueError("Enter no more than 32,767 answer characters.")
     if any(not EMOJI.search(symbol) for symbol in answer_symbols(answers)):
         raise ValueError("The answers field should contain only game symbols.")
     return int(puzzle[1]), int(score.replace(",", "")), answers
@@ -50,13 +52,15 @@ def parse_fields(puzzle_text, score_text, answer_text):
 
 def parse_share(text):
     lines = [line.strip() for line in text.splitlines() if line.strip()]
+    if len(lines) == 2:
+        lines.append("")
     if len(lines) != 3:
-        raise ValueError("Copy the three result lines: puzzle, score, and answers.")
+        raise ValueError("Copy the puzzle number and score, plus the answer row if available.")
     return parse_fields(*lines)
 
 
 def answer_symbols(answers):
-    return GRAPHEME.findall(answers)
+    return GRAPHEME.findall(answers or "")
 
 
 def answer_type(symbol):
@@ -65,9 +69,10 @@ def answer_type(symbol):
 
 def answer_label(symbol):
     symbol = answer_type(symbol)
+    if symbol == "🫧":  # Also works with older Python Unicode databases.
+        return RESULT_BY_UNICODE_NAME["BUBBLES"]
     if symbol.endswith("\u20e3"):
         return f"Keycap {symbol[0]}"
-
     name = " + ".join(
         unicodedata.name(character, f"U+{ord(character):04X}")
         for character in symbol
